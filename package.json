@@ -1,0 +1,15 @@
+{
+  "name": "opifex-cosmos",
+  "version": "2.0.0",
+  "description": "Opifex Cosmos Desktop (Electron 3D World + Solar System Orbit) & Opifex Mirror (iPhone 15 Pro Wireless WebRTC Camera + Dual-Hand Jarvis Gesture Control)",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.js"
+  },
+  "license": "MIT",
+  "author": "Opifex Technologies (opifex.com.tr)",
+  "devDependencies": {
+    "electron": "^41.0.0"
+  }
+}
