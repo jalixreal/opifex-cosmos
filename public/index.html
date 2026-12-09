@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opifex Cosmos Desktop — 3D Command Center + Dual-Hand Jarvis Mirror</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Custom Frameless Electron Titlebar -->
+  <div class="titlebar" id="titlebar">
+    <div class="tb-left">
+      <img src="logo.png" alt="Opifex" class="tb-logo" />
+      <span class="tb-name">OPIFEX <b>COSMOS</b></span>
+      <span class="tb-pill">DESKTOP v2.0</span>
+    </div>
+
+    <div class="tb-center">
+      <div class="mode-switch" role="tablist" aria-label="Görünüm Modu">
+        <button type="button" class="mode-btn active" id="btn-mode-world" data-mode="world">
+          <span class="mode-dot"></span>
+          <span>WORLD · Dünya</span>
+        </button>
+        <button type="button" class="mode-btn" id="btn-mode-orbit" data-mode="orbit">
+          <span class="mode-dot orbit"></span>
+          <span>ORBIT · Güneş Sistemi</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="tb-right">
+      <span class="tb-stat" id="fps-chip">60 FPS</span>
+      <span class="tb-stat" id="hands-chip">0/2 EL</span>
+      <span class="tb-stat" id="utc-clock">UTC --:--:--</span>
+      <button type="button" class="tb-action accent" id="btn-suite-toggle" title="40+ Özellik Komuta Merkezi">⚡ Komuta</button>
+      <button type="button" class="tb-action" id="btn-ar-mode" title="Tam Ekran AR Hologram">🪞 AR</button>
+      <button type="button" class="tb-action" id="btn-palm-hold" title="Dünyayı Avuçlarında Tut">👐 Avuçta</button>
+      <button type="button" class="tb-action" id="btn-ambient" title="Uzay Atmosfer Sesi">🎵</button>
+      <button type="button" class="tb-action" id="btn-snap" title="Anlık Ekran Görüntüsü (👍)">📸</button>
+      <button type="button" class="tb-action" id="btn-sfx" title="Ses Efektleri">🔊</button>
+      <button type="button" class="tb-action" id="btn-open-qr">
+        <span class="status-dot" id="phone-dot"></span>
+        <span id="phone-btn-label">iPhone 15 Pro</span>
+      </button>
+      <button type="button" class="tb-action accent" id="btn-toggle-mirror">✋</button>
+      <div class="win-btns" id="win-btns">
+        <button type="button" class="win-btn" id="win-fs" title="Tam Ekran">⛶</button>
+        <button type="button" class="win-btn" id="win-min" title="Küçült">—</button>
+        <button type="button" class="win-btn" id="win-max" title="Büyüt">□</button>
+        <button type="button" class="win-btn close" id="win-close" title="Kapat">×</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camera Snapshot Flash Overlay -->
+  <div id="snap-flash" class="snap-flash hidden" aria-hidden="true"></div>
+
+  <!-- Fullscreen AR Camera Background (when AR Mode is ON) -->
+  <img id="ar-bg-img" class="ar-bg-img hidden" alt="" />
+
+  <!-- Air Draw Neon Overlay Canvas -->
+  <canvas id="air-draw-canvas" class="air-draw-canvas"></canvas>
+
+  <!-- Fullscreen 3D WebGL Canvas -->
+  <div id="cosmos-stage" class="cosmos-stage"></div>
+
+  <!-- Seamless Real Satellite / Google Maps Layer (Google Earth Zoom-In) -->
+  <div id="real-map-layer" class="real-map-layer hidden">
+    <div id="leaflet-map" class="leaflet-map"></div>
+    <canvas id="map-terminator" class="map-terminator"></canvas>
+    <div class="map-hud-badge">
+      <span class="map-badge-dot"></span>
+      <span id="map-coords-label">UYDU HARİTASI · --°, --°</span>
+      <div class="map-style-pills">
+        <button type="button" class="map-style-btn active" data-mapstyle="hybrid">🛰️ Hibrit</button>
+        <button type="button" class="map-style-btn" data-mapstyle="streets">🗺️ Harita</button>
+        <button type="button" class="map-style-btn" data-mapstyle="dark">🌑 Gece</button>
+      </div>
+      <form id="map-search-form" class="map-search-form">
+        <input type="text" id="map-search-input" placeholder="Yer ara (örn. Antalya)..." autocomplete="off" />
+      </form>
+      <button type="button" class="tb-action" id="btn-back-globe">🌍 3D Küre</button>
+    </div>
+  </div>
+
+  <!-- Easy Right-Side Zoom Control Rail -->
+  <div class="zoom-rail" id="zoom-rail" aria-label="Yakınlaştırma Kontrolleri">
+    <button type="button" class="zoom-btn" id="btn-zoom-in" title="Yakınlaştır (+)">+</button>
+    <input type="range" id="zoom-slider" class="zoom-slider" min="0" max="100" value="35" orient="vertical" />
+    <button type="button" class="zoom-btn" id="btn-zoom-out" title="Uzaklaştır (-)">−</button>
+    <button type="button" class="zoom-btn map-jump" id="btn-jump-sat" title="Gerçek Uydu Haritasına İn">🛰️</button>
+  </div>
+
+  <!-- Holographic Jarvis Air-Cursor -->
+  <div id="air-cursor" class="air-cursor hidden" aria-hidden="true">
+    <svg width="58" height="58" viewBox="0 0 58 58">
+      <circle cx="29" cy="29" r="23" class="cursor-ring-bg" />
+      <circle cx="29" cy="29" r="23" class="cursor-ring-fill" id="cursor-dwell-ring" />
+      <circle cx="29" cy="29" r="3.5" class="cursor-core" />
+    </svg>
+    <div class="cursor-tag" id="cursor-tag"></div>
+  </div>
+
+  <!-- Selected 3D Target Telemetry Card -->
+  <div id="inspect-card" class="inspect-card hidden">
+    <div class="inspect-kicker" id="inspect-kicker">HEDEF KİLİTLENDİ</div>
+    <div class="inspect-title" id="inspect-title">--</div>
+    <div class="inspect-detail" id="inspect-detail">--</div>
+  </div>
+
+  <!-- Left Telemetry & Layer Dock -->
+  <aside class="hud-left">
+    <!-- WORLD CONTROLS -->
+    <div id="panel-world" class="hud-card">
+      <div class="card-kicker">DÜNYA KATMANLARI</div>
+      <div class="layer-list">
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-quakes" checked />
+          <span>Canlı Depremler (USGS)</span>
+          <em id="quake-count">--</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-cities" checked />
+          <span>Küresel Şehir Noktaları</span>
+          <em>10</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-iss" checked />
+          <span>ISS Yörüngesi &amp; Uydular</span>
+          <em>LIVE</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-arcs" checked />
+          <span>Uçuş &amp; Fiber Rotaları</span>
+          <em>12</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-clouds" checked />
+          <span>Canlı Bulut Katmanı</span>
+          <em>NASA</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-aurora" checked />
+          <span>Kuzey Işıkları (Aurora)</span>
+          <em id="kp-badge">Kp --</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-fiber" />
+          <span>Denizaltı Fiber Kablolar</span>
+          <em>5 HAT</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-wind" />
+          <span>Küresel Rüzgâr Akımı</span>
+          <em>JET</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-pop" />
+          <span>Metropol Nüfus Kuleleri</span>
+          <em>3D</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-ocean" />
+          <span>Okyanus / Mariana Çukuru</span>
+          <em>DERİN</em>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="layer-spin" />
+          <span>Otomatik Dönüş</span>
+          <em>OFF</em>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">ZAMAN MAKİNESİ</div>
+      <div class="era-row">
+        <button type="button" class="era-btn" data-era="pangea">Pangea</button>
+        <button type="button" class="era-btn active" data-era="present">2026</button>
+        <button type="button" class="era-btn" data-era="2100">2100</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">GÜNEŞ SAATİ (GECE / GÜNDÜZ)</div>
+      <div class="solar-row">
+        <input type="range" id="solar-slider" class="solar-slider" min="0" max="24" step="0.1" value="12" />
+        <button type="button" class="solar-live-btn active" id="btn-solar-live" title="Gerçek UTC Saatine Dön">CANLI</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">ISS CANLI TELEMETRİ</div>
+      <div class="telemetry-grid">
+        <div class="tel-box"><span>ENLEM</span><strong id="iss-lat">--</strong></div>
+        <div class="tel-box"><span>BOYLAM</span><strong id="iss-lon">--</strong></div>
+        <div class="tel-box"><span>İRTİFA</span><strong id="iss-alt">--</strong></div>
+        <div class="tel-box"><span>HIZ</span><strong id="iss-vel">--</strong></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">SON DEPREMLER (2.5+)</div>
+      <div id="quake-feed" class="quake-feed">Yükleniyor...</div>
+    </div>
+
+    <!-- ORBIT CONTROLS -->
+    <div id="panel-orbit" class="hud-card hidden">
+      <div class="card-kicker">ZAMAN AKIŞI (TIME-WARP)</div>
+      <div class="warp-row">
+        <button type="button" class="warp-btn" data-warp="-20">⏪</button>
+        <button type="button" class="warp-btn" data-warp="0">⏸</button>
+        <button type="button" class="warp-btn active" data-warp="1">1×</button>
+        <button type="button" class="warp-btn" data-warp="12">12×</button>
+        <button type="button" class="warp-btn" data-warp="60">60×</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">GÖK CİSMİNE ODAKLAN</div>
+      <div class="planet-list" id="planet-list"></div>
+
+      <div class="divider"></div>
+      <div class="card-kicker">SEÇİLİ CİSİM</div>
+      <div class="orbit-info" id="orbit-info">
+        <strong>Güneş Sistemi</strong>
+        <span>Bir gezegene tıklayın veya ☝️ işaret parmağınızla havada seçin.</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom-Center Camera Fly-To Command Dock -->
+  <nav class="command-dock" aria-label="Hızlı Kamera Odakları">
+    <button type="button" class="dock-btn" data-preset="global">🌍 Küresel</button>
+    <button type="button" class="dock-btn" data-preset="turkey">🇹🇷 Türkiye</button>
+    <button type="button" class="dock-btn" data-preset="iss">🛰️ ISS Takip</button>
+    <button type="button" class="dock-btn" data-preset="moon">🌙 Ay</button>
+    <button type="button" class="dock-btn" data-preset="orbit">☀️ Uzay</button>
+    <button type="button" class="dock-btn" data-preset="reset">↺ Sıfırla</button>
+  </nav>
+
+  <!-- Bottom-Left Dual-Hand Gesture Legend -->
+  <div class="hud-legend">
+    <div class="legend-item"><b>✌️ 2 Parmak</b> Zoom</div>
+    <div class="legend-item"><b>✋ Avuç</b> Döndür</div>
+    <div class="legend-item"><b>☝️ 1 Parmak</b> Seç</div>
+    <div class="legend-item"><b>🤟 3 Parmak</b> Uzay/Dünya</div>
+    <div class="legend-item"><b>🤙 Shaka</b> Güneş Saati</div>
+    <div class="legend-item"><b>👍 Başparmak</b> Fotoğraf</div>
+    <div class="legend-item"><b>👐 2 El</b> Ölçekle</div>
+    <div class="legend-item"><b>✊ Yumruk</b> Sabitle</div>
+  </div>
+
+  <!-- Bottom-Right Dual-Hand Mirror PiP HUD -->
+  <section class="mirror-pip" id="mirror-pip">
+    <div class="pip-header">
+      <div class="pip-title">
+        <span class="status-dot" id="mirror-dot"></span>
+        <span>OPIFEX MIRROR · 2-EL</span>
+      </div>
+      <div class="pip-tools">
+        <span class="gesture-badge" id="gesture-badge">BEKLİYOR</span>
+        <button type="button" class="pip-mini-btn" id="btn-remote-flip" title="iPhone Ön/Arka Kamera">⇄</button>
+        <button type="button" class="pip-mini-btn" id="btn-local-cam" title="PC Webcam">🎥</button>
+      </div>
+    </div>
+    <div class="pip-stage">
+      <img id="mirror-img" class="hidden" alt="iPhone 15 Pro Canlı" />
+      <video id="mirror-video" autoplay playsinline muted class="hidden"></video>
+      <canvas id="mirror-canvas"></canvas>
+      <div class="pip-empty" id="pip-empty">
+        <strong>Kamera Bekleniyor</strong>
+        <span>Sağ üstten <b>iPhone 15 Pro</b> QR kodunu okutun.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- iPhone 15 Pro QR Connection Modal -->
+  <div class="modal-backdrop hidden" id="qr-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="card-kicker">OPIFEX CAMBRIDGE · LAN WEBRTC</div>
+          <h2>iPhone 15 Pro'yu Kablosuz Kamera Yap</h2>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-qr">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="qr-box">
+          <div id="qr-canvas-wrap"></div>
+        </div>
+        <div class="qr-steps">
+          <ol>
+            <li>iPhone 15 Pro ile aynı Wi-Fi ağına bağlı olun ve <b>Kamera</b> ile QR kodu okutun.</li>
+            <li>Safari'de yerel HTTPS uyarısı çıkarsa <b>Ayrıntıları Göster → Bu Web Sitesini Ziyaret Et</b> deyin.</li>
+            <li><b>Kamerayı Başlat &amp; PC'ye Bağla</b> butonuna dokunun — iki eliniz anında 60fps izlenecek.</li>
+          </ol>
+          <div class="url-row">
+            <code id="cam-url-text">https://...</code>
+            <button type="button" class="tb-action" id="btn-copy-url">Kopyala</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ultimate Command Center Drawer (All 40+ Modes, Jarvis AI, OSINT, Spatial, Themes) -->
+  <aside id="suite-drawer" class="suite-drawer hidden">
+    <div class="card-kicker">JARVIS KOMUTA ZEKÂSI (SESLİ / YAZILI)</div>
+    <form id="jarvis-form" class="suite-row">
+      <input type="text" id="jarvis-input" placeholder='Örn: "Gargantua", "Antalya", "Mars"...' />
+      <button type="button" class="tb-action" id="btn-jarvis-mic" title="Türkçe Sesli Komut">🎤</button>
+    </form>
+
+    <div class="divider"></div>
+    <div class="card-kicker">3D EVREN &amp; SİMÜLASYON MODLARI</div>
+    <div class="suite-grid">
+      <button type="button" class="suite-btn" data-umode="world">🌍 Dünya</button>
+      <button type="button" class="suite-btn" data-umode="orbit">☀️ Güneş Sistemi</button>
+      <button type="button" class="suite-btn" data-umode="gargantua">🌌 Gargantua</button>
+      <button type="button" class="suite-btn" data-umode="exploded">🧬 Katman Ayır</button>
+      <button type="button" class="suite-btn" data-umode="sandbox">🪐 N-Body Fizik</button>
+      <button type="button" class="suite-btn" data-umode="game">🎮 Uydu Oyunu</button>
+      <button type="button" class="suite-btn" data-umode="compare">⚖️ Karşılaştır</button>
+      <button type="button" class="suite-btn" data-umode="sky">✨ Antalya Gökyüzü</button>
+      <button type="button" class="suite-btn" data-umode="terrain">🏔️ 3D Arazi</button>
+      <button type="button" class="suite-btn" data-umode="craft">🛸 ISS &amp; JWST 3D</button>
+    </div>
+
+    <div class="suite-sub-controls">
+      <button type="button" class="tb-action" id="btn-sandbox-add">+ Gezegen Ekle</button>
+      <button type="button" class="tb-action" id="btn-game-launch">🚀 Uydu Fırlat</button>
+      <select id="terrain-select" class="suite-select">
+        <option value="toros">🏔️ Toroslar (Antalya)</option>
+        <option value="everest">🏔️ Everest (8.849m)</option>
+        <option value="alps">🏔️ Alpler</option>
+        <option value="canyon">🏜️ Büyük Kanyon</option>
+      </select>
+      <select id="compare-select" class="suite-select">
+        <option value="earth,jupiter">⚖️ Dünya vs Jüpiter</option>
+        <option value="moon,mars">⚖️ Ay vs Mars</option>
+        <option value="earth,saturn">⚖️ Dünya vs Satürn</option>
+        <option value="earth,neptune">⚖️ Dünya vs Neptün</option>
+      </select>
+    </div>
+
+    <div class="divider"></div>
+    <div class="card-kicker">OSINT · PING · SİBER · HAVA · ANSİKLOPEDİ</div>
+    <form id="osint-form" class="suite-row">
+      <input type="text" id="osint-input" placeholder="IP / Domain (opifex.com.tr)" />
+      <button type="submit" class="tb-action">📡 Tara</button>
+    </form>
+    <div class="suite-grid" style="margin-top:6px;">
+      <button type="button" class="tb-action" id="btn-soc-bridge">🛡️ SOC Siber</button>
+      <button type="button" class="tb-action" id="btn-weather-live">🌦️ Hava &amp; Yağış</button>
+      <button type="button" class="tb-action" id="btn-measure-tokyo">📏 3D Ölçüm</button>
+      <button type="button" class="tb-action" id="btn-mars-apollo">🔴 Mars/Apollo</button>
+      <button type="button" class="tb-action" id="btn-wiki-lookup">🧠 Ansiklopedi</button>
+      <button type="button" class="tb-action" id="btn-iss-stream">📺 ISS Canlı</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="card-kicker">HOLOGRAM · ÇİZİM · SİNEMA · TEMA</div>
+    <div class="suite-grid">
+      <button type="button" class="tb-action" id="btn-spatial-toggle">🕶️ Spatial HUD</button>
+      <button type="button" class="tb-action" id="btn-radial-trigger">🎯 Radyal Menü</button>
+      <button type="button" class="tb-action" id="btn-air-draw">✏️ Çizim Aç</button>
+      <button type="button" class="tb-action" id="btn-clear-draw">🧹 Temizle</button>
+      <button type="button" class="tb-action" id="btn-autopilot">🎬 Sinema Turu</button>
+      <div class="theme-row">
+        <button type="button" class="theme-btn active" data-theme="violet" title="Opifex Violet">🟣</button>
+        <button type="button" class="theme-btn" data-theme="nasa" title="NASA Blue">🔵</button>
+        <button type="button" class="theme-btn" data-theme="tactical" title="Tactical Green">🟢</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="world-clocks" id="world-clocks"></div>
+  </aside>
+
+  <!-- Spatial Floating Draggable Hologram Windows (Vision Pro Style) -->
+  <div id="spatial-layer" class="spatial-layer hidden">
+    <div class="spatial-card" style="right: 340px; top: 70px;">
+      <div class="spatial-head">💻 PC SİSTEM NABZI</div>
+      <div class="spatial-body" id="spatial-sys-body">Yükleniyor...</div>
+    </div>
+    <div class="spatial-card" style="right: 340px; top: 205px;">
+      <div class="spatial-head">🌍 LIVE EARTH PULSE</div>
+      <div class="spatial-body" id="earth-pulse-body">Yükleniyor...</div>
+    </div>
+  </div>
+
+  <!-- ISS Live NASA Earth Viewing PiP -->
+  <div id="iss-live-pip" class="iss-live-pip hidden">
+    <div class="pip-header">
+      <span class="pip-title">🛰️ NASA ISS CANLI DÜNYA YAYINI</span>
+      <button type="button" class="pip-mini-btn" id="btn-close-iss-pip">✕</button>
+    </div>
+    <iframe src="https://www.youtube.com/embed/P9C25Un7xaM?autoplay=1&mute=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+  </div>
+
+  <!-- Iron Man Radial Ring Menu -->
+  <div id="radial-menu" class="radial-menu hidden">
+    <button type="button" class="radial-item" style="--a:0deg" data-act="ar">🪞 AR</button>
+    <button type="button" class="radial-item" style="--a:60deg" data-act="palm">👐 Avuç</button>
+    <button type="button" class="radial-item" style="--a:120deg" data-act="gargantua">🌌 Kara Delik</button>
+    <button type="button" class="radial-item" style="--a:180deg" data-act="exploded">🧬 Katman</button>
+    <button type="button" class="radial-item" style="--a:240deg" data-act="sandbox">🪐 Fizik</button>
+    <button type="button" class="radial-item" style="--a:300deg" data-act="theme">🎨 Tema</button>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <script src="audio.js"></script>
+  <script src="modes.js"></script>
+  <script src="layers.js"></script>
+  <script src="hud.js"></script>
+  <script src="cosmos.js"></script>
+  <script src="mirror.js"></script>
+</body>
+</html>
